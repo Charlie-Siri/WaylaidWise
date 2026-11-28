@@ -14,17 +14,27 @@ local ANSWER_TIMEOUT = 8
 
 function B.Busy() return B.state ~= nil end
 
+-- Stackable (bought by quantity) or single auctions? Not C_AuctionHouse.GetItemCommodityStatus: on this client it
+-- takes an item in your bags (an ItemLocation), not an item ID. In order of trust:
+--   1. what the AH answered when we searched the item (commodity results or item results; remembered in ns.db.kind)
+--   2. the AH's item key info (isCommodity), once the client has the item cached
+--   3. the stack size
 local function IsCommodity(id)
+    local seen = ns.db.kind[id]
+    if seen then log.debug("Item %d: %s (seen in an AH search)", id, seen) return seen == "commodity" end
     local AH = C_AuctionHouse
-    local status
-    if AH.GetItemCommodityStatus and Enum.ItemCommodityStatus then
-        status = AH.GetItemCommodityStatus(id)
-        if status == Enum.ItemCommodityStatus.Commodity then log.debug("Item %d: commodity (status %s)", id, tostring(status)) return true end
-        if status == Enum.ItemCommodityStatus.Item then log.debug("Item %d: single item (status %s)", id, tostring(status)) return false end
+    if AH.GetItemKeyInfo and AH.MakeItemKey then
+        local ok, info = pcall(AH.GetItemKeyInfo, AH.MakeItemKey(id))
+        if ok and type(info) == "table" and info.isCommodity ~= nil then
+            log.debug("Item %d: %s (item key info)", id, info.isCommodity and "commodity" or "single item")
+            return info.isCommodity and true or false
+        end
+        if not ok then log.debug("Item %d: GetItemKeyInfo failed: %s", id, tostring(info)) end
     end
     local stack = (C_Item and C_Item.GetItemMaxStackSizeByID and C_Item.GetItemMaxStackSizeByID(id)) or select(8, GetItemInfo(id))
-    log.debug("Item %d: commodity status %s, decided by stack size %s", id, tostring(status), tostring(stack))
-    return (stack or 1) > 1
+    log.debug("Item %d: decided by stack size %s", id, tostring(stack))
+    if stack then return stack > 1 end
+    return true   -- unknown: try it as a commodity; the AH says so (COMMODITY_PRICE_UNAVAILABLE) if it isn't
 end
 
 -- Call an AH purchase API; an error is logged with its stack and ends the purchase instead of leaving it stuck.

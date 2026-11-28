@@ -242,7 +242,16 @@ local function Detailed(itemID, list)
     return true
 end
 
+-- Remember how the AH lists each item: Buy needs to know (commodities are bought by quantity, items per auction).
+local function Kind(itemID, kind)
+    if itemID and Pr.Watched()[itemID] and ns.db.kind[itemID] ~= kind then
+        log.debug("%s is listed as %s", ns.ItemName(itemID), kind == "commodity" and "a commodity" or "single auctions")
+        ns.db.kind[itemID] = kind
+    end
+end
+
 ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, itemID)
+    Kind(itemID, "commodity")
     if not (scan and scan.token and itemID == scan.current) then return end
     local list = {}
     for i = 1, C_AuctionHouse.GetNumCommoditySearchResults(itemID) or 0 do
@@ -254,6 +263,7 @@ end)
 
 ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(_, itemKey)
     local itemID = itemKey and itemKey.itemID
+    Kind(itemID, "item")
     if not (scan and scan.token and itemID == scan.current) then return end
     local list = {}
     for i = 1, C_AuctionHouse.GetNumItemSearchResults(itemKey) or 0 do

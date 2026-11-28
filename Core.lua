@@ -18,6 +18,7 @@ local DB_DEFAULTS = {
     favor = {},       -- [crateID] = favor you entered (beats the data and the guess)
     listings = {},    -- [itemID] = { { unitPrice, quantity }, ... } cheapest first, from the last scan
     quick = {},       -- [itemID] = true: only the cheapest price and the total count are known (quick pass)
+    kind = {},        -- [itemID] = "commodity" or "item": how the AH answered a search for it
     scanTime = nil,   -- time() of the newest prices
     scanKind = nil,   -- "full" (whole AH) or "crates" (targeted scan)
     fullRequested = 0,
@@ -27,7 +28,7 @@ local function ApplyDefaults(target, defaults)
     for k, v in pairs(defaults) do
         if target[k] == nil then
             if type(v) == "table" then target[k] = {}; ApplyDefaults(target[k], v) else target[k] = v end
-        elseif type(v) == "table" and type(target[k]) == "table" and k ~= "listings" and k ~= "quick" and k ~= "favor" then
+        elseif type(v) == "table" and type(target[k]) == "table" and k ~= "listings" and k ~= "quick" and k ~= "favor" and k ~= "kind" then
             ApplyDefaults(target[k], v)
         end
     end
