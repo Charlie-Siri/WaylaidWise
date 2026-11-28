@@ -12,7 +12,7 @@ from the last AH scan, buying the actual listings from the cheapest up (so 10 ch
 
 - `./install.sh` links this folder into WoW Forever's AddOns folder (once).
 - Open the Auction House: the window opens with it and checks prices (if the last ones are over 10 minutes old).
-- The list is sorted by **Per favor**, best first. Hover a crate for every bundle that fills it and what each costs. Click a crate to plan that one instead of the best (click it again, or the top row, to follow the best).
+- The list shows **all 30 crates** (scroll for more), sorted by **Per favor**; crates nothing can be priced for go last, and crates above your level are marked "(level 35)". The status line counts them ("30 crates, 28 priced, 8 above your level"). The plan always picks the best crate your level can use, shown in green. Hover a crate for every bundle that fills it and what each costs. Click a crate to plan that one instead of the best (click it again, or the top row, to follow the best).
 - The plan shows the crate and the bundle, what's in your bags, and what's still to buy. **Buy** buys the next item: the first click asks the AH for the live price, the second confirms it. Repeat until it says "You have everything: fill the crate".
 - If the live price is more than 10% above the scan (`/waylaid tolerance`), the purchase is cancelled and nothing is bought: the AH changed, so scan again.
 
@@ -24,7 +24,7 @@ from the last AH scan, buying the actual listings from the cheapest up (so 10 ch
 | `/waylaid full` | Full AH scan (the server allows one per 15 minutes) |
 | `/waylaid favor <crate> <n>` | Set a crate's real favor, e.g. `/waylaid favor artisan ore 20`; `/waylaid favor reset <crate>` undoes it |
 | `/waylaid tolerance <0-50>` | How far above the scanned price a purchase may go (default 10%) |
-| `/waylaid filter` | Rank only crates your level can use (default), or all |
+| `/waylaid filter` | List every crate (default), or only those your level can use |
 | `/waylaid autoopen`, `autoscan` | Open the window / check prices when the AH opens (both on) |
 | `/waylaid log [n]`, `level`, `echo`, `clear` | The action log (also in `WTF/Account/<ACCOUNT>/SavedVariables/WaylaidWise.lua`) |
 

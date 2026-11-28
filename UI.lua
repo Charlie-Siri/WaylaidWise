@@ -4,13 +4,14 @@ local _, ns = ...
 local UI = {}
 ns.UI = UI
 
-local ROWS = 10
+local ROWS = 10        -- rows in view; the list scrolls through every crate
 local ROW_H = 20
-local COLS = { { "Crate", 160, "LEFT" }, { "Favor", 44, "RIGHT" }, { "Fill it with", 160, "LEFT" },
+local LIST_W = 522
+local COLS = { { "Crate", 150, "LEFT" }, { "Favor", 44, "RIGHT" }, { "Fill it with", 150, "LEFT" },
     { "Total", 74, "RIGHT" }, { "Per favor", 74, "RIGHT" } }
 local DIM, GOOD, WARN = "|cff8a8f98", "|cff7fd18a", "|cffffb040"
 
-local frame, rows, offset, ranked = nil, {}, 0, {}
+local frame, rows, ranked = nil, {}, {}
 
 local function Tip(row)
     local r = row.result
@@ -44,6 +45,27 @@ local function Cell(parent, x, w, justify, font)
     fs:SetJustifyH(justify)
     fs:SetWordWrap(false)
     return fs
+end
+
+local function Row(i)
+    if rows[i] then return rows[i] end
+    local row = CreateFrame("Button", nil, frame.content)
+    row:SetSize(LIST_W, ROW_H)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+    row.bg = row:CreateTexture(nil, "BACKGROUND")
+    row.bg:SetAllPoints()
+    row.bg:SetColorTexture(1, 1, 1, 0)
+    row.cells = {}
+    local cx = 6
+    for c, col in ipairs(COLS) do
+        row.cells[c] = Cell(row, cx, col[2], col[3])
+        cx = cx + col[2] + 6
+    end
+    row:SetScript("OnEnter", Tip)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    row:SetScript("OnClick", function(self) if self.result then ns.Plan.Select(self.result.crate.id) end end)
+    rows[i] = row
+    return row
 end
 
 local function Build()
@@ -90,32 +112,14 @@ local function Build()
         x = x + col[2] + 6
     end
 
-    local list = CreateFrame("Frame", nil, frame)
+    -- every crate, scrolling (the scrollbar sits to the right of the list)
+    local list = CreateFrame("ScrollFrame", "WaylaidWiseList", frame, "UIPanelScrollFrameTemplate")
+    local content = CreateFrame("Frame", nil, list)
+    content:SetSize(LIST_W, ROW_H)
     list:SetPoint("TOPLEFT", 8, -76)
-    list:SetSize(544, ROWS * ROW_H)
-    list:EnableMouseWheel(true)
-    list:SetScript("OnMouseWheel", function(_, delta)
-        offset = math.max(0, math.min(offset - delta, math.max(0, #ranked - ROWS)))
-        UI.Refresh()
-    end)
-    for i = 1, ROWS do
-        local row = CreateFrame("Button", nil, list)
-        row:SetSize(544, ROW_H)
-        row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-        row.bg = row:CreateTexture(nil, "BACKGROUND")
-        row.bg:SetAllPoints()
-        row.bg:SetColorTexture(1, 1, 1, 0)
-        row.cells = {}
-        local cx = 6
-        for c, col in ipairs(COLS) do
-            row.cells[c] = Cell(row, cx, col[2], col[3])
-            cx = cx + col[2] + 6
-        end
-        row:SetScript("OnEnter", Tip)
-        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        row:SetScript("OnClick", function(self) if self.result then ns.Plan.Select(self.result.crate.id) end end)
-        rows[i] = row
-    end
+    list:SetSize(LIST_W, ROWS * ROW_H)
+    list:SetScrollChild(content)
+    frame.list, frame.content = list, content
 
     -- plan
     frame.planTitle = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -165,19 +169,26 @@ function UI.Refresh()
     if not (frame and frame:IsShown()) then return end
     local db = ns.db
     ranked = ns.Plan.Rank()
-    offset = math.min(offset, math.max(0, #ranked - ROWS))
-    local plan = ns.Plan.Current()
+    local plan, best = ns.Plan.Current(), ns.Plan.Best()
 
+    local priced, high = 0, 0
+    for _, r in ipairs(ranked) do
+        if r.per then priced = priced + 1 end
+        if not r.usable then high = high + 1 end
+    end
+    local count = ("%d crates, %d priced%s"):format(#ranked, priced, high > 0 and (", " .. high .. " above your level") or "")
     local kind = db.scanKind == "full" and "full AH scan" or db.scanKind == "crates" and "crate scan" or nil
-    frame.status:SetText(kind and ("Prices: %s, %s"):format(kind, ns.Ago(db.scanTime))
-        or (WARN .. "No prices yet: open the Auction House.|r"))
+    frame.status:SetText((kind and ("Prices: %s, %s"):format(kind, ns.Ago(db.scanTime))
+        or (WARN .. "No prices yet: open the Auction House.|r")) .. "\n" .. DIM .. count .. "|r")
     frame.filter:SetText(db.settings.usableOnly and "Usable only" or "All crates")
     local busy = ns.Prices.Scanning()
     frame.scan:SetEnabled(ns.ahOpen and not busy and not ns.Buy.Busy())
     frame.scan:SetText(busy and "Scanning..." or "Scan crates")
 
-    for i, row in ipairs(rows) do
-        local r = ranked[i + offset]
+    frame.content:SetHeight(math.max(1, #ranked) * ROW_H)
+    for i = 1, math.max(#ranked, #rows) do
+        local r = ranked[i]
+        local row = r and Row(i) or rows[i]
         row.result = r
         if r then
             local c = r.crate
@@ -190,7 +201,7 @@ function UI.Refresh()
             row.cells[3]:SetText(r.fill and (r.fill.qty .. "x " .. ns.ItemName(r.fill.item)) or (DIM .. "none listed|r"))
             local q = r.quick and DIM .. "*|r" or ""
             row.cells[4]:SetText(r.total and (ns.Money(r.total) .. q) or (DIM .. (r.crateCost and "-" or "no crate") .. "|r"))
-            row.cells[5]:SetText(r.per and ((i + offset == 1 and GOOD or "") .. ns.Money(r.per) .. "|r") or (DIM .. "-|r"))
+            row.cells[5]:SetText(r.per and ((best and best.crate.id == c.id and GOOD or "") .. ns.Money(r.per) .. "|r") or (DIM .. "-|r"))
             row:Show()
         else
             row:Hide()
@@ -199,8 +210,7 @@ function UI.Refresh()
 
     for _, l in ipairs(frame.lines) do l:SetText("") end
     if plan and plan.per then
-        local best = ns.Plan.Best()
-        local tag = (best and best.crate.id == plan.crate.id) and (GOOD .. "best now|r") or (WARN .. "your pick|r: click it again or the top row to follow the best")
+        local tag = (best and best.crate.id == plan.crate.id) and (GOOD .. "best now|r") or (WARN .. "your pick|r: click it again or the green one to follow the best")
         frame.planTitle:SetText(("Plan: %s - %s per favor (%s favor) - %s"):format(plan.crate.name, ns.Money(plan.per),
             FavorText(plan), tag))
         local toBuy = 0

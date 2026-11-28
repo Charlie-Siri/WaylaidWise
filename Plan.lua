@@ -51,9 +51,12 @@ function P.Rank()
     return rows
 end
 
+-- The best crate you can use (the list also shows crates above your level, marked).
 function P.Best()
-    local r = P.Rank()[1]
-    return r and r.per and r or nil
+    for _, r in ipairs(P.Rank()) do
+        if r.per and r.usable then return r end
+    end
+    return nil
 end
 
 -- The plan shown and bought: the crate you clicked, or the best one.
