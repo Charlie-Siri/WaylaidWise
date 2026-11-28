@@ -16,13 +16,27 @@ function B.Busy() return B.state ~= nil end
 
 local function IsCommodity(id)
     local AH = C_AuctionHouse
+    local status
     if AH.GetItemCommodityStatus and Enum.ItemCommodityStatus then
-        local s = AH.GetItemCommodityStatus(id)
-        if s == Enum.ItemCommodityStatus.Commodity then return true end
-        if s == Enum.ItemCommodityStatus.Item then return false end
+        status = AH.GetItemCommodityStatus(id)
+        if status == Enum.ItemCommodityStatus.Commodity then log.debug("Item %d: commodity (status %s)", id, tostring(status)) return true end
+        if status == Enum.ItemCommodityStatus.Item then log.debug("Item %d: single item (status %s)", id, tostring(status)) return false end
     end
     local stack = (C_Item and C_Item.GetItemMaxStackSizeByID and C_Item.GetItemMaxStackSizeByID(id)) or select(8, GetItemInfo(id))
+    log.debug("Item %d: commodity status %s, decided by stack size %s", id, tostring(status), tostring(stack))
     return (stack or 1) > 1
+end
+
+-- Call an AH purchase API; an error is logged with its stack and ends the purchase instead of leaving it stuck.
+local function Call(what, fn, ...)
+    if type(fn) ~= "function" then
+        log.error("%s: not available on this client", what)
+        return false, "not available on this client"
+    end
+    log.debug("Calling %s(%s)", what, table.concat({ tostringall(...) }, ", "))
+    local ok, err = pcall(fn, ...)
+    if not ok then log.error("%s failed: %s\n%s", what, tostring(err), debugstack and debugstack(2) or "") end
+    return ok, err
 end
 
 local function Done(msg, ...)
@@ -62,17 +76,25 @@ end
 
 local function Start()
     local step = ns.Plan.NextStep()
-    if not (step and step.cost) or not ns.ahOpen or ns.Prices.Scanning() then return end
+    if not (step and step.cost) or not ns.ahOpen or ns.Prices.Scanning() then
+        log.warn("Buy clicked but nothing to start: step %s, cost %s, AH open %s, scanning %s", step and step.id or "none",
+            tostring(step and step.cost), tostring(ns.ahOpen), tostring(ns.Prices.Scanning()))
+        return
+    end
     local tol = ns.db.settings.tolerance / 100
     local st = { id = step.id, qty = step.buy, name = ns.Plan.StepName(step), expected = step.cost,
         limit = math.floor(step.cost * (1 + tol) + 0.5), phase = "price", item = not IsCommodity(step.id) }
     B.state = st
-    log.info("Buying %dx %s: expected %d, limit %d (%s)", st.qty, st.name, st.expected, st.limit, st.item and "item auctions" or "commodity")
+    log.info("Buying %dx %s (item %d; need %d, have %d): expected %d, limit %d, money %d, %s, %d listed at last scan",
+        st.qty, st.name, st.id, step.need, step.have, st.expected, st.limit, GetMoney(),
+        st.item and "single-item auctions" or "commodity", ns.Prices.Listed(st.id))
+    local ok, err
     if st.item then
-        C_AuctionHouse.SendSearchQuery(C_AuctionHouse.MakeItemKey(st.id), {}, true)
+        ok, err = Call("C_AuctionHouse.SendSearchQuery", C_AuctionHouse.SendSearchQuery, C_AuctionHouse.MakeItemKey(st.id), {}, true)
     else
-        C_AuctionHouse.StartCommoditiesPurchase(st.id, st.qty)
+        ok, err = Call("C_AuctionHouse.StartCommoditiesPurchase", C_AuctionHouse.StartCommoditiesPurchase, st.id, st.qty)
     end
+    if not ok then return Done("Couldn't start buying %s: %s (/waylaid log has details).", st.name, tostring(err)) end
     Timeout(st, "price")
     ns.Fire("STATE")
 end
@@ -84,14 +106,18 @@ local function Confirm()
         return Done("Not enough money: %s needed.", ns.Money(st.total))
     end
     st.phase = "buying"
-    log.info("Confirming %dx %s for %d", st.qty, st.name, st.total)
-    if st.item then C_AuctionHouse.PlaceBid(st.auctionID, st.total)
-    else C_AuctionHouse.ConfirmCommoditiesPurchase(st.id, st.qty) end
+    log.info("Confirming %dx %s for %d (money %d)", st.qty, st.name, st.total, GetMoney())
+    local ok, err
+    if st.item then ok, err = Call("C_AuctionHouse.PlaceBid", C_AuctionHouse.PlaceBid, st.auctionID, st.total)
+    else ok, err = Call("C_AuctionHouse.ConfirmCommoditiesPurchase", C_AuctionHouse.ConfirmCommoditiesPurchase, st.id, st.qty) end
+    if not ok then return Done("Couldn't buy %s: %s (/waylaid log has details).", st.name, tostring(err)) end
     Timeout(st, "buying")
     ns.Fire("STATE")
 end
 
 function B.Click()
+    local st = B.state
+    log.info("Buy button clicked: %s", st and ("purchase of %s in phase %s"):format(st.name, st.phase) or "no purchase running")
     ns.SafeCall("BuyClick", function()
         if B.state and B.state.phase == "confirm" then Confirm() elseif not B.state then Start() end
     end)
@@ -164,3 +190,53 @@ end)
 
 ns.On("AUCTION_HOUSE_CLOSED", function() if B.state then B.Cancel() end end)
 ns.On("BAG_UPDATE_DELAYED", function() if not B.state then ns.Fire("STATE") end end)
+
+---------------------------------------------------------------------------
+-- Diagnostics: everything the AH and the client say while a purchase runs
+---------------------------------------------------------------------------
+-- The AH has no price for the amount (sold out since the scan, or fewer listed than needed).
+ns.On("COMMODITY_PRICE_UNAVAILABLE", function()
+    local st = B.state
+    log.warn("COMMODITY_PRICE_UNAVAILABLE (purchase: %s)", st and (st.name .. ", phase " .. st.phase) or "none")
+    if st and not st.item and st.phase == "price" then
+        Done("The AH has no price for %dx %s anymore (sold out?). Scan again.", st.qty, st.name)
+    end
+end)
+
+-- The AH refused something (not enough money, item gone, database busy...).
+ns.On("AUCTION_HOUSE_SHOW_ERROR", function(_, err)
+    local st = B.state
+    log.warn("AUCTION_HOUSE_SHOW_ERROR %s (purchase: %s)", tostring(err), st and (st.name .. ", phase " .. st.phase) or "none")
+    if st and st.phase ~= "confirm" then Done("The Auction House refused the purchase of %s (error %s). Scan again.", st.name, tostring(err)) end
+end)
+
+for _, event in ipairs({ "AUCTION_HOUSE_SHOW_NOTIFICATION", "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION",
+    "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", "AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED" }) do
+    ns.On(event, function(ev, ...)
+        if B.state then log.info("%s (%s) during purchase of %s, phase %s", ev, table.concat({ tostringall(...) }, ", "), B.state.name, B.state.phase) end
+    end)
+end
+
+ns.On("UI_ERROR_MESSAGE", function(_, errorType, message)
+    if B.state or ns.ahOpen then log.warn("UI error %s: %s (purchase: %s)", tostring(errorType), tostring(message), B.state and B.state.name or "none") end
+end)
+
+-- The client refused a call because of where it came from (needs a click, or Blizzard-only).
+local function Blocked(ev, addon, func)
+    log.error("%s: %s tried %s (purchase: %s)", ev, tostring(addon), tostring(func), B.state and (B.state.name .. ", phase " .. B.state.phase) or "none")
+    if addon == ns.name then
+        ns.Print("|cffff4040The game blocked %s.|r /waylaid log has the details; please report it.", tostring(func))
+        if B.state then Done() end
+    end
+end
+ns.On("ADDON_ACTION_BLOCKED", Blocked)
+ns.On("ADDON_ACTION_FORBIDDEN", Blocked)
+
+-- Every purchase event, with its arguments, so the log shows exactly what the AH answered.
+for _, event in ipairs({ "COMMODITY_PRICE_UPDATED", "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED",
+    "AUCTION_HOUSE_PURCHASE_COMPLETED", "ITEM_SEARCH_RESULTS_UPDATED" }) do
+    ns.On(event, function(ev, ...)
+        local st = B.state
+        if st then log.debug("%s (%s); purchase %s, phase %s", ev, table.concat({ tostringall(...) }, ", "), st.name, st.phase) end
+    end)
+end

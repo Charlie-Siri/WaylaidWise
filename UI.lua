@@ -3,6 +3,8 @@ local _, ns = ...
 
 local UI = {}
 ns.UI = UI
+local log = ns.Logger("UI")
+local lastLabel
 
 local ROWS = 10        -- rows in view; the list scrolls through every crate
 local ROW_H = 20
@@ -233,6 +235,10 @@ function UI.Refresh()
     end
 
     local label, enabled = ns.Buy.Label()
+    if label ~= lastLabel then
+        log.debug("Buy button: %q (%s)", label:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""), enabled and "enabled" or "disabled")
+        lastLabel = label
+    end
     frame.buy:SetText(label)
     frame.buy:SetEnabled(enabled)
     frame.cancel:SetShown(ns.Buy.Busy())
