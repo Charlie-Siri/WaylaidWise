@@ -11,7 +11,7 @@ from the last AH scan, buying the actual listings from the cheapest up (so 10 ch
 ## Use
 
 - `./install.sh` links this folder into WoW Forever's AddOns folder (once).
-- Open the Auction House: the window opens with it and checks prices (if the last ones are over 10 minutes old).
+- Open the Auction House: the window opens with it. If the prices are over 10 minutes old, a small **Scan the Auction House?** window asks first: **Full scan (every addon)** (when the 15-minute cooldown allows it), **WaylaidWise: Check crates**, or **Not now**. It's one window shared with AuctionTides and VendorPrinter, so you only get asked once. `/waylaid onopen auto` checks right away instead; `off` never asks.
 - The list shows **all 30 crates** (scroll for more), sorted by **Per favor**; crates nothing can be priced for go last, and crates above your level are marked "(level 35)". The status line counts them ("30 crates, 28 priced, 8 above your level"). The plan always picks the best crate your level can use, shown in green. Hover a crate for every bundle that fills it and what each costs. Click a crate to plan that one instead of the best (click it again, or the top row, to follow the best).
 - The plan shows the crate and the bundle, what's in your bags, and what's still to buy. **Buy** buys the next item: the first click asks the AH for the live price, the second confirms it. Repeat until it says "You have everything: fill the crate".
 - If the live price is more than 10% above the scan (`/waylaid tolerance`), the purchase is cancelled and nothing is bought: the AH changed, so scan again.
@@ -25,12 +25,13 @@ from the last AH scan, buying the actual listings from the cheapest up (so 10 ch
 | `/waylaid favor <crate> <n>` | Set a crate's real favor, e.g. `/waylaid favor artisan ore 20`; `/waylaid favor reset <crate>` undoes it |
 | `/waylaid tolerance <0-50>` | How far above the scanned price a purchase may go (default 10%) |
 | `/waylaid filter` | List every crate (default), or only those your level can use |
-| `/waylaid autoopen`, `autoscan` | Open the window / check prices when the AH opens (both on) |
+| `/waylaid autoopen` | Open the window with the AH (on) |
+| `/waylaid onopen ask\|auto\|off` | Old prices when the AH opens: ask whether to scan (default), check right away, or nothing |
 | `/waylaid log [n]`, `level`, `echo`, `clear` | The action log (also in `WTF/Account/<ACCOUNT>/SavedVariables/WaylaidWise.lua`) |
 
 ## Prices
 
-- **Full AH scans** are read whenever one arrives, whoever asked for it (VendorPrinter starts one when the AH opens). That gives every listing of every crate and ingredient.
+- **Full AH scans** are read whenever one arrives, whoever asked for it (the shared prompt's Full scan, VendorPrinter, AuctionTides). That gives every listing of every crate and ingredient.
 - **Scan crates** is the fast way between full scans. A quick pass asks for the cheapest price and total count of all ~110 crates and ingredients (3 requests). Then it searches the real listings only for the items of the current best plan, again and again until the best plan is priced from real listings. The quick price is the lowest anything can cost, so a crate that loses at quick prices can't win at real ones: a handful of searches confirm the winner.
 - A `*` after a total means it is still a cheapest-listing price (the real cost may be a little higher). Picking such a crate checks its real listings.
 - Items already in your bags are counted at market price in the ranking, so crates compare fairly. The plan only buys what you're missing.

@@ -12,7 +12,7 @@ local DB_DEFAULTS = {
         tolerance = 10,        -- % a live AH price may be above the scanned one before a purchase is cancelled
         usableOnly = false,    -- true: list only crates your level can use (default: every crate)
         autoOpen = true,       -- open the window with the Auction House
-        autoScan = true,       -- check crate prices when the AH opens and they are older than 10 minutes
+        scanOnOpen = "ask",    -- prices over 10 minutes old when the AH opens: "ask" (prompt), "auto" (check right away), "off"
         point = { "CENTER", "CENTER", 0, 40 },
     },
     favor = {},       -- [crateID] = favor you entered (beats the data and the guess)
@@ -134,6 +134,12 @@ ns.On("ADDON_LOADED", function(_, name)
     if name ~= addonName then return end
     ns.InitLog()
     WaylaidWiseDB = WaylaidWiseDB or {}
+    -- 0.2.0: autoScan became scanOnOpen (ask by default). Auto scan off stays off.
+    local old = WaylaidWiseDB.settings
+    if old and old.scanOnOpen == nil then
+        if old.autoScan == false then old.scanOnOpen = "off" end
+        old.autoScan = nil
+    end
     ApplyDefaults(WaylaidWiseDB, DB_DEFAULTS)
     ns.db = WaylaidWiseDB
     local priced = 0
@@ -190,7 +196,8 @@ SlashCmdList.WAYLAIDWISE = function(msg)
                 "/waylaid favor <crate> <n> - set a crate's real favor (e.g. /waylaid favor artisan ore 20); reset <crate> undoes it",
                 ("/waylaid tolerance <0-50> - cancel a purchase if the live price is this %% above the scan (now %d%%)"):format(s.tolerance),
                 ("/waylaid filter - rank only crates you can use, or all (now %s)"):format(s.usableOnly and "usable only" or "all"),
-                ("/waylaid autoopen | autoscan - with the AH (now %s, %s)"):format(s.autoOpen and "on" or "off", s.autoScan and "on" or "off"),
+                ("/waylaid autoopen - open the window with the AH (now %s)"):format(s.autoOpen and "on" or "off"),
+                ("/waylaid onopen ask|auto|off - old prices when the AH opens: ask whether to scan, scan, or nothing (now %s)"):format(s.scanOnOpen),
                 "/waylaid log [n] | level <debug|info|warn|error> | echo | clear",
             }) do print("  " .. line) end
         elseif cmd == "best" then
@@ -226,10 +233,14 @@ SlashCmdList.WAYLAIDWISE = function(msg)
             s.usableOnly = not s.usableOnly
             ns.Print("Ranking %s.", s.usableOnly and "only crates your level can use" or "every crate")
             ns.Fire("PRICES")
-        elseif cmd == "autoopen" or cmd == "autoscan" then
-            local key = cmd == "autoopen" and "autoOpen" or "autoScan"
-            s[key] = rest == "on" or (rest == "" and not s[key])
-            ns.Print("%s with the Auction House: %s.", cmd == "autoopen" and "Open the window" or "Check prices", s[key] and "on" or "off")
+        elseif cmd == "autoopen" then
+            s.autoOpen = rest == "on" or (rest == "" and not s.autoOpen)
+            ns.Print("Open the window with the Auction House: %s.", s.autoOpen and "on" or "off")
+        elseif cmd == "onopen" or cmd == "autoscan" then
+            local mode = rest:lower()
+            if mode == "ask" or mode == "auto" or mode == "off" then s.scanOnOpen = mode; log.info("scanOnOpen set to %s", mode) end
+            ns.Print("Old prices when the AH opens: %s. Change: /waylaid onopen ask|auto|off.",
+                ({ ask = "ask whether to scan", auto = "scan right away", off = "don't scan" })[s.scanOnOpen] or "?")
         elseif cmd == "log" then
             ns.LogCommand(rest)
         else

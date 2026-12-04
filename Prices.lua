@@ -1,8 +1,8 @@
 -- Prices: AH listings for the crates and every item a crate can be filled with.
 --
 -- Two sources:
---   * Full AH scans (ReplicateItems). Read whenever one arrives, whoever asked for it (VendorPrinter starts one
---     when the AH opens), so every listing of our items is known.
+--   * Full AH scans (ReplicateItems). Read whenever one arrives, whoever asked for it (the shared "Scan the AH?"
+--     prompt's Full scan, VendorPrinter, AuctionTides), so every listing of our items is known.
 --   * The targeted crate scan: a quick pass (SearchForItemKeys: cheapest price and total count per item, 50 items
 --     per request), then per-item searches only for the items of the current best plan, until the best plan is
 --     priced from real listings. The quick price is the cheapest possible cost, so a crate that loses at quick
@@ -92,7 +92,7 @@ end
 -- Full AH scan (ReplicateItems), ours or another addon's
 ---------------------------------------------------------------------------
 local replicate = nil   -- nil, "waiting" (our request sent), "arriving", "reading"
-local lastRead = 0
+local lastRead = -math.huge   -- GetTime() of our last full-scan read (not 0: GetTime is small right after a reboot)
 
 function Pr.FullCooldown() return math.max(0, FULL_THROTTLE - (time() - (ns.db.fullRequested or 0))) end
 
@@ -354,14 +354,41 @@ end
 ---------------------------------------------------------------------------
 -- The Auction House opening and closing
 ---------------------------------------------------------------------------
+-- settings.scanOnOpen, when prices are over 10 minutes old: "ask" (the shared "Scan the Auction House?" prompt,
+-- AHScanAsk.lua: a full scan if it's off cooldown, or the crate check), "auto" (crate check right away), "off".
+local function AskToScan(age)
+    local offers = {}
+    if Pr.FullCooldown() == 0 then
+        offers[#offers + 1] = { kind = "full", label = "Full scan", run = function()
+            log.info("Prompt: full scan picked")
+            Pr.StartFullScan(true)
+        end }
+    end
+    offers[#offers + 1] = { kind = "quick", label = "Check crates", run = function()
+        log.info("Prompt: crate check picked")
+        Pr.StartScan(true)
+    end, tip = "Crates and their ingredients only: a few searches, no cooldown." }
+    log.info("Scan prompt: offering full=%s crates=true (prices %s)", tostring(#offers == 2), ns.Ago(ns.db.scanTime))
+    AHScanAsk.Offer("WaylaidWise", offers, ns.db.scanTime and ("prices " .. ns.Ago(ns.db.scanTime)) or "no prices yet")
+end
+
+AHScanAsk.OnChoice("WaylaidWise", function(choice) log.info("Scan prompt answered: %s", choice) end)
+
 ns.On("AUCTION_HOUSE_SHOW", function()
     ns.ahOpen = true
     local age = ns.db.scanTime and (time() - ns.db.scanTime) or nil
-    log.info("AH opened; prices %s", ns.Ago(ns.db.scanTime))
+    local mode = ns.db.settings.scanOnOpen
+    log.info("AH opened; prices %s, scanOnOpen=%s", ns.Ago(ns.db.scanTime), tostring(mode))
     if ns.db.settings.autoOpen then ns.UI.Show() end
-    -- Give a full scan (ours or another addon's) a moment to start before searching item by item.
-    if ns.db.settings.autoScan and (not age or age > AUTO_AGE) then
+    if age and age <= AUTO_AGE then
+        log.info("Scan on open: prices fresh enough")
+    elseif mode == "ask" then
+        AskToScan(age)
+    elseif mode == "auto" then
+        -- Give a full scan (another addon's) a moment to start before searching item by item.
         ns.After(1.5, "AutoScan", function() if ns.ahOpen and not Pr.Scanning() then Pr.StartScan(false) end end)
+    else
+        log.info("Scan on open: off")
     end
     ns.Fire("STATE")
 end)
