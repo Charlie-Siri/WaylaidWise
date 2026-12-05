@@ -165,6 +165,10 @@ end
 function UI.Show() if not frame then Build() end Place() frame:Show() UI.Refresh() end
 function UI.Toggle() if frame and frame:IsShown() then frame:Hide() else UI.Show() end end
 
+-- Under the AH window, in the row of addon buttons the AH addons share (AHButtons.lua).
+AHButtonRow.Add("WaylaidWise", 3, "Waylaid Wise", "Waylaid Wise",
+    "Which Waylaid Crate gets you Merchant's Favor cheapest right now, and buys it.", function() UI.Toggle() end)
+
 local function FavorText(r) return r.guessed and (DIM .. "~" .. r.favor .. "|r") or tostring(r.favor) end
 
 function UI.Refresh()

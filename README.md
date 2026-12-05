@@ -11,7 +11,7 @@ from the last AH scan, buying the actual listings from the cheapest up (so 10 ch
 ## Use
 
 - `./install.sh` links this folder into WoW Forever's AddOns folder (once).
-- Open the Auction House: the window opens with it. If the prices are over 10 minutes old, a small **Scan the Auction House?** window asks first: **Full scan (every addon)** (when the 15-minute cooldown allows it), **WaylaidWise: Check crates**, or **Not now**. It's one window shared with AuctionTides and VendorPrinter, so you only get asked once. `/waylaid onopen auto` checks right away instead; `off` never asks.
+- Open the Auction House and click **Waylaid Wise** under its window (it no longer opens by itself; `/waylaid autoopen` brings that back). The button shares one row under the AH with Auction Tides, Farm Folio and VendorPrinter (`AHButtons.lua`). If the prices are over 10 minutes old, a small **Scan the Auction House?** window asks first: **Full scan (every addon)** (when the 15-minute cooldown allows it), **WaylaidWise: Check crates**, or **Not now**. It's one window shared with AuctionTides and VendorPrinter, so you only get asked once. `/waylaid onopen auto` checks right away instead; `off` never asks.
 - The list shows **all 30 crates** (scroll for more), sorted by **Per favor**; crates nothing can be priced for go last, and crates above your level are marked "(level 35)". The status line counts them ("30 crates, 28 priced, 8 above your level"). The plan always picks the best crate your level can use, shown in green. Hover a crate for every bundle that fills it and what each costs. Click a crate to plan that one instead of the best (click it again, or the top row, to follow the best).
 - The plan shows the crate and the bundle, what's in your bags, and what's still to buy. **Buy** buys the next item: the first click asks the AH for the live price, the second confirms it. Repeat until it says "You have everything: fill the crate".
 - If the live price is more than 10% above the scan (`/waylaid tolerance`), the purchase is cancelled and nothing is bought: the AH changed, so scan again.
@@ -25,7 +25,7 @@ from the last AH scan, buying the actual listings from the cheapest up (so 10 ch
 | `/waylaid favor <crate> <n>` | Set a crate's real favor, e.g. `/waylaid favor artisan ore 20`; `/waylaid favor reset <crate>` undoes it |
 | `/waylaid tolerance <0-50>` | How far above the scanned price a purchase may go (default 10%) |
 | `/waylaid filter` | List every crate (default), or only those your level can use |
-| `/waylaid autoopen` | Open the window with the AH (on) |
+| `/waylaid autoopen` | Open the window with the AH (off: use the Waylaid Wise button under the AH window) |
 | `/waylaid onopen ask\|auto\|off` | Old prices when the AH opens: ask whether to scan (default), check right away, or nothing |
 | `/waylaid log [n]`, `level`, `echo`, `clear` | The action log (also in `WTF/Account/<ACCOUNT>/SavedVariables/WaylaidWise.lua`) |
 

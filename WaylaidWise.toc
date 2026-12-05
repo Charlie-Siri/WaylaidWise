@@ -1,12 +1,13 @@
 ## Interface: 16001
 ## Title: Waylaid Wise
 ## Notes: Which Waylaid Crate gives Merchant's Favor cheapest at the last AH scan (crate + cheapest bundle per favor), and buys the crate and ingredients. /waylaid
-## Version: 0.2.0
+## Version: 0.3.0
 ## IconTexture: Interface\Icons\INV_Crate_02
 ## SavedVariables: WaylaidWiseDB, WaylaidWiseLog
 
 Log.lua
 AHScanAsk.lua
+AHButtons.lua
 Core.lua
 Data.lua
 Prices.lua

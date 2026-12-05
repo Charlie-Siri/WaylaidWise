@@ -11,7 +11,7 @@ local DB_DEFAULTS = {
     settings = {
         tolerance = 10,        -- % a live AH price may be above the scanned one before a purchase is cancelled
         usableOnly = false,    -- true: list only crates your level can use (default: every crate)
-        autoOpen = true,       -- open the window with the Auction House
+        autoOpen = false,      -- open the window with the Auction House (else the button under the AH window)
         scanOnOpen = "ask",    -- prices over 10 minutes old when the AH opens: "ask" (prompt), "auto" (check right away), "off"
         point = { "CENTER", "CENTER", 0, 40 },
     },
@@ -140,6 +140,9 @@ ns.On("ADDON_LOADED", function(_, name)
         if old.autoScan == false then old.scanOnOpen = "off" end
         old.autoScan = nil
     end
+    -- 0.3.0: the window no longer opens with the AH (a button under it does that); turned off once for everyone.
+    if old and not WaylaidWiseDB.autoOpenOff then old.autoOpen = false end
+    WaylaidWiseDB.autoOpenOff = true
     ApplyDefaults(WaylaidWiseDB, DB_DEFAULTS)
     ns.db = WaylaidWiseDB
     local priced = 0
